@@ -1,0 +1,22 @@
+[package]
+name = "microbench"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "microbench"
+path = "src/main.rs"
+
+[[bench]]
+name = "codecs"
+harness = false
+
+[dependencies]
+schemas = { path = "../schemas" }
+codecs = { path = "../codecs" }
+criterion = { workspace = true }
+rand = { workspace = true }
+serde = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }

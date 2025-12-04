@@ -1,0 +1,5 @@
+- commit after each change
+- commit without at claude reference
+- write small one line commit messagees
+- write performant high quality rust code
+- run `just lint` after each change before committing

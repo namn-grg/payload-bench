@@ -1,0 +1,5 @@
+{
+  "small": "JSON=197 bytes, Borsh=88 bytes, QueryString=181 bytes",
+  "medium": "JSON=14091 bytes, Borsh=9696 bytes, QueryString=39086 bytes",
+  "large": "JSON=447074 bytes, Borsh=228410 bytes, QueryString=2984645 bytes"
+}

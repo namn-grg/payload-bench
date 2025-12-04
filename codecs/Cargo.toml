@@ -1,0 +1,12 @@
+[package]
+name = "codecs"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }
+simd-json = { workspace = true }
+borsh = { workspace = true }
+url = { workspace = true }
+percent-encoding = { workspace = true }

@@ -1,0 +1,20 @@
+[package]
+name = "executor"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+schemas = { path = "../schemas" }
+codecs = { path = "../codecs" }
+tokio = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+http-body-util = { workspace = true }
+bytes = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+blake3 = { workspace = true }
+sha2 = { workspace = true }
+borsh = { workspace = true }
+hex = { workspace = true }
+clap = { workspace = true }
