@@ -1,101 +1,64 @@
 # Encoding Benchmark Suite
 
-A comprehensive benchmarking suite for comparing encoding choices (Borsh vs JSON vs Query-string) and their impact on performance for STF (State Transition Function) execution.
+A benchmarking suite to compare encoding choices (Borsh, JSON, SIMD-JSON, Query-string) and their impact on parse time and end-to-end request handling for STF-style workloads.
 
-## Overview
+## What's Included
 
-This project benchmarks how encoding choice affects parse time and overall request latency to determine if human-readable formats are acceptable for production use.
+- **Schemas**: Structured payload definitions plus randomized generators for small/medium/large requests
+- **Codecs**: Encoding/decoding implementations for JSON, SIMD-JSON, Borsh, and query-string
+- **Microbench**: Criterion benchmarks for serialize/deserialize throughput and payload size stats
+- **Executor**: Hyper-based HTTP server to measure parsing vs. STF cost under different codecs
+- **Scripts**: Helpers to run the full benchmark suite, load tests, and payload generation
 
-## Project Structure
+## Prerequisites
 
-- **schemas/** - Test data schemas and payload generators
-- **codecs/** - Encoding/decoding implementations 
-- **microbench/** - Criterion microbenchmarks for codec performance
-- **executor/** - HTTP server harness for integration testing
-- **scripts/** - Load testing and automation scripts
-- **examples/** - Sample payloads for testing
+- Rust 1.70+ with `cargo`
+- `just` task runner
+- Optional for load tests: `bombardier` (default in scripts) or `wrk`
 
 ## Quick Start
 
 ```bash
-# Run complete benchmark suite
+# Install just if needed (macOS): brew install just
+
+# Run the full suite (microbench + reports)
 just benchmark
 
-# Individual components
-just microbench           # Criterion microbenchmarks only
-just load-test            # Integration load tests (requires bombardier)
-just test                 # Run all unit tests
-just lint                 # Format and lint code
+# Common tasks
+just microbench            # Criterion microbenchmarks
+just test                  # All unit tests
+just lint                  # fmt + clippy
+just generate-payloads     # Writes examples/*.json|query|borsh
 
-# Start HTTP executor for testing
+# Run the executor locally
 just run-executor json light 8080
-
-# Test executor endpoints
+# Then hit an endpoint
 just test-endpoint small
 ```
 
-## Dependencies
+## Repository Layout
 
-**Required:**
-- Rust 1.70+ with `cargo` and `rustc`
-- `just` task runner
-
-**Optional (for integration tests):**
-- `bombardier` - HTTP load testing tool
-- `wrk` - Alternative HTTP benchmarking tool
-
-## Hypotheses
-
-- H1: Borsh deserialization is ≥2× faster than JSON; query-string sits between SIMD-JSON and serde_json
-- H2: For fast/light STF execution, parsing cost is significant; for heavy STF, encoding choice matters less
-- H3: Larger payloads amplify performance differences
-
-## Payload Sizes
-
-- **Small**: ~200-500 bytes (IDs, enums, numbers)
-- **Medium**: ~2-4 KB (nested structs, vectors with 10-50 items)
-- **Large**: ~20-100 KB (arrays of nested structs, strings/blobs)
-
-## Codecs Tested
-
-- **Borsh**: Binary serialization format
-- **JSON**: Standard JSON with serde_json
-- **SIMD-JSON**: SIMD-accelerated JSON parsing
-- **Query-string**: URL-encoded key-value pairs with stable ordering
+- `schemas/` – request types and payload generators
+- `codecs/` – codec traits and implementations
+- `microbench/` – Criterion benches (see `cargo bench --package microbench`)
+- `executor/` – HTTP server for integration-style latency testing
+- `examples/` – generated sample payloads
+- `scripts/` – `benchmark-runner.sh`, `generate-payloads.sh`, `load-test.sh` (bombardier-based)
 
 ## Benchmark Phases
 
-The complete benchmark suite runs in multiple phases:
+1) **Microbenchmarks**: Serialize/deserialize throughput across payload sizes (Criterion HTML in `target/criterion` or copied to `results/`).  
+2) **Integration**: Run the executor and measure parsing vs. STF work under different codecs.  
+3) **Load Tests**: Optional bombardier runs via `scripts/load-test.sh` (default matrix: json, simd-json, borsh; query-string omitted by default due to slowness).
 
-### Phase 1: Microbenchmarks
-- Isolated codec performance testing with Criterion
-- Measures serialize/deserialize operations per second
-- Compares throughput across payload sizes
-- Generates detailed HTML reports
+## Payload Sizes
 
-### Phase 2: Integration Testing  
-- End-to-end HTTP request processing
-- Measures parsing time vs STF execution time
-- Tests under concurrent load with bombardier/wrk
-- Evaluates real-world performance impact
+- **Small**: ~200–500 bytes
+- **Medium**: ~2–4 KB
+- **Large**: ~20–100 KB
 
-### Phase 3: Load Testing
-- Concurrent request handling evaluation
-- Latency distribution analysis (P50/P95/P99)
-- Throughput measurement under sustained load
+## Notes
 
-## Results and Analysis
-
-Benchmark results are saved in `results/` with:
-- Detailed Criterion HTML reports
-- Load test summaries and latencies
-- System configuration info
-- Automated analysis scripts
-
-## Notes and Caveats
-
-- Query-string codec is for readability/compatibility, not performance. It's orders of magnitude slower than JSON/Borsh for medium/large payloads
-- Numeric fields are capped to JSON-safe ranges for cross-codec compatibility
-- Benchmark warnings are typically harmless:
-  - "Gnuplot not found" - plots still generate with plotters backend
-  - "Unable to complete N samples" - slow benchmarks get extended timing automatically
+- Query-string is for readability/compatibility, not speed; expect it to be far slower on medium/large payloads.
+- Numeric fields stay within JSON-safe ranges to keep codecs comparable.
+- Typical Criterion warnings are safe to ignore (e.g., missing gnuplot; extended timing on slow benches).
