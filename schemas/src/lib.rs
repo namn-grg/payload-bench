@@ -1,6 +1,6 @@
-use rand::Rng;
+use rand::{rngs::ThreadRng, Rng};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::{collections::HashMap, ops::Range};
 
 #[derive(Debug, Clone, Serialize, Deserialize, borsh::BorshSerialize, borsh::BorshDeserialize)]
 pub enum RequestType {
@@ -8,6 +8,17 @@ pub enum RequestType {
     Deploy,
     Call,
     Stake,
+}
+
+impl RequestType {
+    fn random(rng: &mut impl Rng) -> Self {
+        match rng.gen_range(0..4) {
+            0 => RequestType::Transfer,
+            1 => RequestType::Deploy,
+            2 => RequestType::Call,
+            _ => RequestType::Stake,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, borsh::BorshSerialize, borsh::BorshDeserialize)]
@@ -85,95 +96,145 @@ pub struct Generator;
 impl PayloadGenerator for Generator {
     fn generate_small_payload() -> SmallRequest {
         let mut rng = rand::thread_rng();
-        SmallRequest {
-            id: rng.gen(),
-            request_type: match rng.gen_range(0..4) {
-                0 => RequestType::Transfer,
-                1 => RequestType::Deploy,
-                2 => RequestType::Call,
-                _ => RequestType::Stake,
-            },
-            sender: format!("0x{:040x}", rng.gen::<u128>()),
-            receiver: if rng.gen_bool(0.8) {
-                Some(format!("0x{:040x}", rng.gen::<u128>()))
-            } else {
-                None
-            },
-            amount: rng.gen::<u64>() as u128,
-            nonce: rng.gen(),
-            gas_limit: rng.gen_range(21000..1000000),
-        }
+        Self::small_payload(&mut rng)
     }
 
     fn generate_medium_payload() -> MediumRequest {
         let mut rng = rand::thread_rng();
-        let small = Self::generate_small_payload();
-
-        let nested_data: Vec<NestedData> = (0..rng.gen_range(10..50))
-            .map(|_| NestedData {
-                key: format!("key_{}", rng.gen::<u32>()),
-                value: rng.gen(),
-                metadata: (0..rng.gen_range(2..8))
-                    .map(|_| {
-                        (
-                            format!("meta_{}", rng.gen::<u16>()),
-                            format!("value_{}", rng.gen::<u32>()),
-                        )
-                    })
-                    .collect(),
-            })
-            .collect();
-
-        let parameters: HashMap<String, String> = (0..rng.gen_range(5..20))
-            .map(|_| (format!("param_{}", rng.gen::<u16>()), format!("value_{}", rng.gen::<u32>())))
-            .collect();
-
-        MediumRequest {
-            id: small.id,
-            request_type: small.request_type,
-            sender: small.sender,
-            receiver: small.receiver,
-            amount: small.amount,
-            nonce: small.nonce,
-            gas_limit: small.gas_limit,
-            data: (0..rng.gen_range(500..2000)).map(|_| rng.gen()).collect(),
-            nested_data,
-            parameters,
-            signature: (0..64).map(|_| rng.gen()).collect(),
-        }
+        Self::medium_payload(&mut rng)
     }
 
     fn generate_large_payload() -> LargeRequest {
         let mut rng = rand::thread_rng();
-        let medium = Self::generate_medium_payload();
+        Self::large_payload(&mut rng)
+    }
 
-        let complex_data: Vec<ComplexNestedData> = (0..rng.gen_range(20..100))
+    fn generate_batch<T, F>(count: usize, generator: F) -> Vec<T>
+    where
+        F: Fn() -> T,
+    {
+        (0..count).map(|_| generator()).collect()
+    }
+}
+
+impl Generator {
+    fn small_payload(rng: &mut ThreadRng) -> SmallRequest {
+        SmallRequest {
+            id: rng.gen(),
+            request_type: RequestType::random(rng),
+            sender: Self::random_address(rng),
+            receiver: Self::random_receiver(rng),
+            amount: rng.gen::<u64>() as u128,
+            nonce: rng.gen(),
+            gas_limit: rng.gen_range(21_000..1_000_000),
+        }
+    }
+
+    fn medium_payload(rng: &mut ThreadRng) -> MediumRequest {
+        let SmallRequest { id, request_type, sender, receiver, amount, nonce, gas_limit } =
+            Self::small_payload(rng);
+
+        MediumRequest {
+            id,
+            request_type,
+            sender,
+            receiver,
+            amount,
+            nonce,
+            gas_limit,
+            data: Self::random_bytes(rng, 500..2000),
+            nested_data: Self::nested_data(rng, 10..50, "key_", "meta_"),
+            parameters: Self::random_kv_map(rng, 5..20, "param_", "value_"),
+            signature: Self::random_bytes(rng, 64..65),
+        }
+    }
+
+    fn large_payload(rng: &mut ThreadRng) -> LargeRequest {
+        let MediumRequest {
+            id,
+            request_type,
+            sender,
+            receiver,
+            amount,
+            nonce,
+            gas_limit,
+            data,
+            nested_data: _,
+            parameters,
+            signature,
+        } = Self::medium_payload(rng);
+
+        LargeRequest {
+            id,
+            request_type,
+            sender,
+            receiver,
+            amount,
+            nonce,
+            gas_limit,
+            data,
+            complex_data: Self::complex_nested_data(rng),
+            parameters,
+            signature,
+            large_blob: Self::random_bytes(rng, 10_000..50_000),
+            transaction_history: (0..rng.gen_range(10..50))
+                .map(|_| Self::small_payload(rng))
+                .collect(),
+            state_updates: Self::random_state_updates(rng),
+        }
+    }
+
+    fn random_address(rng: &mut impl Rng) -> String {
+        format!("0x{:040x}", rng.gen::<u128>())
+    }
+
+    fn random_receiver(rng: &mut impl Rng) -> Option<String> {
+        rng.gen_bool(0.8).then(|| Self::random_address(rng))
+    }
+
+    fn random_bytes(rng: &mut impl Rng, len_range: Range<usize>) -> Vec<u8> {
+        (0..rng.gen_range(len_range)).map(|_| rng.gen()).collect()
+    }
+
+    fn random_kv_map(
+        rng: &mut impl Rng,
+        len_range: Range<usize>,
+        key_prefix: &str,
+        value_prefix: &str,
+    ) -> HashMap<String, String> {
+        (0..rng.gen_range(len_range))
+            .map(|_| {
+                (
+                    format!("{key_prefix}{}", rng.gen::<u16>()),
+                    format!("{value_prefix}{}", rng.gen::<u32>()),
+                )
+            })
+            .collect()
+    }
+
+    fn nested_data(
+        rng: &mut ThreadRng,
+        len_range: Range<usize>,
+        key_prefix: &str,
+        meta_prefix: &str,
+    ) -> Vec<NestedData> {
+        (0..rng.gen_range(len_range))
+            .map(|_| NestedData {
+                key: format!("{key_prefix}{}", rng.gen::<u32>()),
+                value: rng.gen(),
+                metadata: Self::random_kv_map(rng, 2..8, meta_prefix, "value_"),
+            })
+            .collect()
+    }
+
+    fn complex_nested_data(rng: &mut ThreadRng) -> Vec<ComplexNestedData> {
+        (0..rng.gen_range(20..100))
             .map(|_| ComplexNestedData {
                 id: rng.gen(),
                 name: format!("complex_item_{}", rng.gen::<u32>()),
-                data: (0..rng.gen_range(100..500)).map(|_| rng.gen()).collect(),
-                children: (0..rng.gen_range(5..15))
-                    .map(|_| NestedData {
-                        key: format!("child_key_{}", rng.gen::<u32>()),
-                        value: rng.gen(),
-                        metadata: (0..rng.gen_range(1..5))
-                            .map(|_| {
-                                (
-                                    format!("child_meta_{}", rng.gen::<u16>()),
-                                    format!("child_value_{}", rng.gen::<u32>()),
-                                )
-                            })
-                            .collect(),
-                    })
-                    .collect(),
-                properties: (0..rng.gen_range(5..15))
-                    .map(|_| {
-                        (
-                            format!("prop_{}", rng.gen::<u16>()),
-                            format!("prop_value_{}", rng.gen::<u32>()),
-                        )
-                    })
-                    .collect(),
+                data: Self::random_bytes(rng, 100..500),
+                children: Self::nested_data(rng, 5..15, "child_key_", "child_meta_"),
+                properties: Self::random_kv_map(rng, 5..15, "prop_", "prop_value_"),
                 metadata: (0..rng.gen_range(3..10))
                     .map(|_| {
                         (
@@ -185,43 +246,13 @@ impl PayloadGenerator for Generator {
                     })
                     .collect(),
             })
-            .collect();
-
-        let transaction_history: Vec<SmallRequest> =
-            (0..rng.gen_range(10..50)).map(|_| Self::generate_small_payload()).collect();
-
-        let state_updates: HashMap<String, Vec<u8>> = (0..rng.gen_range(20..100))
-            .map(|_| {
-                (
-                    format!("state_key_{}", rng.gen::<u32>()),
-                    (0..rng.gen_range(50..200)).map(|_| rng.gen()).collect(),
-                )
-            })
-            .collect();
-
-        LargeRequest {
-            id: medium.id,
-            request_type: medium.request_type,
-            sender: medium.sender,
-            receiver: medium.receiver,
-            amount: medium.amount,
-            nonce: medium.nonce,
-            gas_limit: medium.gas_limit,
-            data: medium.data,
-            complex_data,
-            parameters: medium.parameters,
-            signature: medium.signature,
-            large_blob: (0..rng.gen_range(10000..50000)).map(|_| rng.gen()).collect(),
-            transaction_history,
-            state_updates,
-        }
+            .collect()
     }
 
-    fn generate_batch<T, F>(count: usize, generator: F) -> Vec<T>
-    where
-        F: Fn() -> T,
-    {
-        (0..count).map(|_| generator()).collect()
+    fn random_state_updates(rng: &mut ThreadRng) -> HashMap<String, Vec<u8>> {
+        (0..rng.gen_range(20..100))
+            .map(|_| (format!("state_key_{}", rng.gen::<u32>()), Self::random_bytes(rng, 50..200)))
+            .collect()
     }
 }
 

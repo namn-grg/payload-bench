@@ -4,7 +4,7 @@ A comprehensive benchmarking suite for comparing encoding choices (Borsh vs JSON
 
 ## Overview
 
-This project benchmarks how encoding choice affects parse time, overall request latency, and CPU/memory usage to determine if human-readable formats are acceptable for production use.
+This project benchmarks how encoding choice affects parse time and overall request latency to determine if human-readable formats are acceptable for production use.
 
 ## Project Structure
 
@@ -83,7 +83,6 @@ The complete benchmark suite runs in multiple phases:
 - Concurrent request handling evaluation
 - Latency distribution analysis (P50/P95/P99)
 - Throughput measurement under sustained load
-- Resource utilization monitoring
 
 ## Results and Analysis
 

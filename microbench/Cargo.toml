@@ -17,6 +17,7 @@ codecs = { path = "../codecs" }
 criterion = { workspace = true }
 rand = { workspace = true }
 serde = { workspace = true }
+borsh = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }

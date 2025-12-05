@@ -1,5 +1,4 @@
-use std::env;
-use std::fs;
+use std::{env, fs};
 
 use codecs::{BorshCodec, BorshCodecTrait, Codec, JsonCodec, QueryStringCodec};
 use schemas::{Generator, PayloadGenerator};
@@ -65,5 +64,3 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     Ok(())
 }
-
-

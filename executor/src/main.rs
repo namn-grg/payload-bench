@@ -14,6 +14,8 @@ use std::{
 };
 use tokio::net::TcpListener;
 
+type ResponseResult = Result<Response<Full<Bytes>>, Infallible>;
+
 #[derive(Clone, Debug, ValueEnum)]
 pub enum CodecType {
     Json,
@@ -48,53 +50,47 @@ pub struct Config {
     pub port: u16,
 }
 
+enum Endpoint {
+    Small,
+    Medium,
+    Large,
+}
+
+impl Endpoint {
+    fn from_path(path: &str) -> Option<Self> {
+        match path {
+            "/apply/small" => Some(Endpoint::Small),
+            "/apply/medium" => Some(Endpoint::Medium),
+            "/apply/large" => Some(Endpoint::Large),
+            _ => None,
+        }
+    }
+}
+
 async fn handle_request(
     req: Request<hyper::body::Incoming>,
     config: Arc<Config>,
-) -> Result<Response<Full<Bytes>>, Infallible> {
+) -> ResponseResult {
     if req.method() != Method::POST {
-        return Ok(Response::builder()
-            .status(StatusCode::METHOD_NOT_ALLOWED)
-            .body(Full::new(Bytes::from("Only POST method is supported")))
-            .unwrap());
+        return response_with(StatusCode::METHOD_NOT_ALLOWED, "Only POST method is supported");
     }
 
     let path = req.uri().path();
     let start_time = Instant::now();
 
-    let result = match path {
-        "/apply/small" => handle_apply::<SmallRequest>(req, &config).await,
-        "/apply/medium" => handle_apply::<MediumRequest>(req, &config).await,
-        "/apply/large" => handle_apply::<LargeRequest>(req, &config).await,
-        _ => {
-            return Ok(Response::builder()
-                .status(StatusCode::NOT_FOUND)
-                .body(Full::new(Bytes::from("Not found")))
-                .unwrap())
-        }
+    let Some(endpoint) = Endpoint::from_path(path) else {
+        return response_with(StatusCode::NOT_FOUND, "Not found");
     };
 
-    let elapsed = start_time.elapsed();
+    let result = match endpoint {
+        Endpoint::Small => handle_apply::<SmallRequest>(req, &config).await,
+        Endpoint::Medium => handle_apply::<MediumRequest>(req, &config).await,
+        Endpoint::Large => handle_apply::<LargeRequest>(req, &config).await,
+    };
 
     match result {
-        Ok(response_data) => {
-            let mut response = Response::builder()
-                .status(StatusCode::OK)
-                .header("content-type", "application/json")
-                .header("x-processing-time-ms", elapsed.as_millis().to_string())
-                .body(Full::new(Bytes::from(response_data)))
-                .unwrap();
-
-            response
-                .headers_mut()
-                .insert("x-processing-time-us", elapsed.as_micros().to_string().parse().unwrap());
-
-            Ok(response)
-        }
-        Err(error_msg) => Ok(Response::builder()
-            .status(StatusCode::BAD_REQUEST)
-            .body(Full::new(Bytes::from(error_msg)))
-            .unwrap()),
+        Ok(response_data) => Ok(success_response(response_data, start_time.elapsed())),
+        Err(error_msg) => response_with(StatusCode::BAD_REQUEST, &error_msg),
     }
 }
 
@@ -126,6 +122,26 @@ where
     });
 
     Ok(response.to_string())
+}
+
+fn success_response(body: String, elapsed: Duration) -> Response<Full<Bytes>> {
+    let mut response = Response::builder()
+        .status(StatusCode::OK)
+        .header("content-type", "application/json")
+        .header("x-processing-time-ms", elapsed.as_millis().to_string())
+        .body(Full::new(Bytes::from(body)))
+        .unwrap();
+
+    response
+        .headers_mut()
+        .insert("x-processing-time-us", elapsed.as_micros().to_string().parse().unwrap());
+
+    response
+}
+
+fn response_with(status: StatusCode, message: &str) -> ResponseResult {
+    let body = Bytes::from(message.to_owned());
+    Ok(Response::builder().status(status).body(Full::new(body)).unwrap())
 }
 
 fn decode_request<T>(bytes: &[u8], codec_type: &CodecType) -> Result<T, String>

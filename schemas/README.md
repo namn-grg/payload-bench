@@ -38,10 +38,10 @@ let batch = Generator::generate_batch(1000, Generator::generate_small_payload);
 
 ## Features
 
-- Deterministic payload generation with configurable randomness
-- Realistic field distributions mimicking production traffic
+- Randomized payload generation built from shared helper routines for consistent structure
+- Varied field distributions to exercise nested and flat data shapes
 - Support for Serde and Borsh serialization traits
-- Comprehensive test coverage
+- Unit tests covering the generators and batch creation
 
 ### Numeric ranges
 
